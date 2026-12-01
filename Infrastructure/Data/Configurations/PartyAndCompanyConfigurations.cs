@@ -72,7 +72,70 @@ public sealed class PartyConfiguration : IEntityTypeConfiguration<Party>
             .HasForeignKey(x => x.DocumentTypeId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        builder.Navigation(x => x.Phones)
+            .UsePropertyAccessMode(PropertyAccessMode.Field);
+
         builder.HasQueryFilter(x => x.DeletedAt == null);
+    }
+}
+
+public sealed class PhoneConfiguration : IEntityTypeConfiguration<Phone>
+{
+    public void Configure(EntityTypeBuilder<Phone> builder)
+    {
+        builder.ToTable("phones", AppDbContext.DefaultSchema, t =>
+        {
+            t.HasCheckConstraint("ck_phones_phone_type", "phone_type IN ('MOBILE', 'WHATSAPP', 'LANDLINE')");
+        });
+
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id)
+            .HasColumnName("id")
+            .ValueGeneratedNever();
+
+        builder.Property(x => x.PartyId)
+            .HasColumnName("party_id")
+            .IsRequired();
+
+        builder.Property(x => x.CountryCode)
+            .HasColumnName("country_code")
+            .HasMaxLength(10)
+            .HasDefaultValue("+57")
+            .IsRequired();
+
+        builder.Property(x => x.Number)
+            .HasColumnName("number")
+            .HasMaxLength(30)
+            .IsRequired();
+
+        builder.Property(x => x.PhoneType)
+            .HasColumnName("phone_type")
+            .HasMaxLength(20)
+            .HasConversion<string>()
+            .IsRequired();
+
+        builder.Property(x => x.IsPrimary)
+            .HasColumnName("is_primary")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(x => x.IsVerified)
+            .HasColumnName("is_verified")
+            .HasDefaultValue(false)
+            .IsRequired();
+
+        builder.Property(x => x.CreatedAt)
+            .HasColumnName("created_at")
+            .HasColumnType("timestamptz")
+            .HasDefaultValueSql("NOW()")
+            .IsRequired();
+
+        builder.HasOne(x => x.Party)
+            .WithMany(p => p.Phones)
+            .HasForeignKey(x => x.PartyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasQueryFilter(x => x.Party!.DeletedAt == null);
     }
 }
 

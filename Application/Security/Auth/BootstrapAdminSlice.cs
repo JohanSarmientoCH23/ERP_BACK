@@ -38,6 +38,35 @@ public sealed class BootstrapAdminHandler(
     IPasswordHasher passwordHasher,
     ITokenService tokenService) : ICommandHandler<BootstrapAdminCommand, AuthTokensResult>
 {
+    private static readonly (string Code, string Module, string Description)[] DefaultPermissionSpecs =
+    [
+        (SystemPermissions.UsersRead, "security", "Read company users"),
+        (SystemPermissions.UsersManage, "security", "Create, update, and deactivate users"),
+        (SystemPermissions.RolesRead, "security", "Read roles and permissions"),
+        (SystemPermissions.RolesManage, "security", "Create and configure roles and permissions"),
+        (SystemPermissions.CatalogsRead, "catalogs", "Read base catalogs"),
+        (SystemPermissions.CatalogsManage, "catalogs", "Manage base catalogs"),
+        (SystemPermissions.SuppliersRead, "suppliers", "Read suppliers and contact phones"),
+        (SystemPermissions.SuppliersManage, "suppliers", "Create, update, and deactivate suppliers"),
+        (SystemPermissions.DeliveriesRead, "deliveries", "Read mineral/gold deliveries and XRF readings"),
+        (SystemPermissions.DeliveriesCreate, "deliveries", "Register deliveries and laboratory XRF readings"),
+        (SystemPermissions.DeliveriesApprove, "deliveries", "Approve or reject deliveries"),
+        (SystemPermissions.ClosuresRead, "closures", "Read purchase closures and gold prices"),
+        (SystemPermissions.ClosuresCreate, "closures", "Register gold prices and create purchase closures"),
+        (SystemPermissions.ClosuresApprove, "closures", "Approve or reject purchase closures"),
+        (SystemPermissions.ClosuresConfirm, "closures", "Confirm payment of approved purchase closures")
+    ];
+
+    private static readonly HashSet<string> OperationsPermissionCodes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        SystemPermissions.SuppliersRead,
+        SystemPermissions.SuppliersManage,
+        SystemPermissions.DeliveriesRead,
+        SystemPermissions.DeliveriesCreate,
+        SystemPermissions.ClosuresRead,
+        SystemPermissions.ClosuresCreate
+    };
+
     public async ValueTask<AuthTokensResult> Handle(BootstrapAdminCommand command, CancellationToken ct)
     {
         if (await unitOfWork.Users.AnyUsersExistAsync(ct))
@@ -79,18 +108,8 @@ public sealed class BootstrapAdminHandler(
         var company = Company.Create(party.Id, baseCurrency.Id);
         await unitOfWork.Companies.AddAsync(company, ct);
 
-        var defaultPermissionSpecs = new (string Code, string Module, string Description)[]
-        {
-            (SystemPermissions.UsersRead, "security", "Read company users"),
-            (SystemPermissions.UsersManage, "security", "Create, update, and deactivate users"),
-            (SystemPermissions.RolesRead, "security", "Read roles and permissions"),
-            (SystemPermissions.RolesManage, "security", "Create and configure roles and permissions"),
-            (SystemPermissions.CatalogsRead, "catalogs", "Read base catalogs"),
-            (SystemPermissions.CatalogsManage, "catalogs", "Manage base catalogs")
-        };
-
         var permissions = new List<Permission>();
-        foreach (var (code, module, description) in defaultPermissionSpecs)
+        foreach (var (code, module, description) in DefaultPermissionSpecs)
         {
             var existingPermission = await unitOfWork.Permissions.GetByCodeAsync(code, ct);
             if (existingPermission is null)
@@ -115,6 +134,21 @@ public sealed class BootstrapAdminHandler(
         foreach (var permission in permissions)
         {
             superAdminRole.AssignPermission(permission.Id);
+        }
+
+        var operationsRole = await unitOfWork.Roles.GetByCodeAsync(SystemRoles.Operations, ct);
+        if (operationsRole is null)
+        {
+            operationsRole = Role.Create(
+                SystemRoles.Operations,
+                "Operaciones",
+                "Operational management of suppliers, deliveries, and closure registration without financial approval");
+            await unitOfWork.Roles.AddAsync(operationsRole, ct);
+        }
+
+        foreach (var permission in permissions.Where(p => OperationsPermissionCodes.Contains(p.Code)))
+        {
+            operationsRole.AssignPermission(permission.Id);
         }
 
         var passwordHash = passwordHasher.HashPassword(command.AdminPassword);

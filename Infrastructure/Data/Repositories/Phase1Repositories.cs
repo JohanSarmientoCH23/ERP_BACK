@@ -9,11 +9,17 @@ namespace ErpMinero.Infrastructure.Data.Repositories;
 
 internal sealed class EfCatalogRepository(AppDbContext dbContext) : ICatalogRepository
 {
+    public Task<DocumentType?> GetDocumentTypeByIdAsync(Guid id, CancellationToken ct = default) =>
+        dbContext.DocumentTypes.FirstOrDefaultAsync(x => x.Id == id, ct);
+
     public Task<DocumentType?> GetDocumentTypeByCodeAsync(string code, CancellationToken ct = default)
     {
         var normalized = code.Trim().ToUpperInvariant();
         return dbContext.DocumentTypes.FirstOrDefaultAsync(x => x.Code == normalized, ct);
     }
+
+    public Task<Currency?> GetCurrencyByIdAsync(Guid id, CancellationToken ct = default) =>
+        dbContext.Currencies.FirstOrDefaultAsync(x => x.Id == id, ct);
 
     public Task<Currency?> GetCurrencyByCodeAsync(string code, CancellationToken ct = default)
     {
@@ -34,14 +40,52 @@ internal sealed class EfCatalogRepository(AppDbContext dbContext) : ICatalogRepo
 internal sealed class EfPartyRepository(AppDbContext dbContext) : IPartyRepository
 {
     public Task<Party?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
-        dbContext.Parties.FirstOrDefaultAsync(x => x.Id == id, ct);
+        dbContext.Parties
+            .Include(x => x.DocumentType)
+            .Include(x => x.Phones)
+            .FirstOrDefaultAsync(x => x.Id == id, ct);
 
-    public Task<bool> ExistsByDocumentAsync(Guid documentTypeId, string documentNumber, CancellationToken ct = default)
+    public Task<Party?> GetByDocumentWithPhonesAsync(Guid documentTypeId, string documentNumber, CancellationToken ct = default)
     {
         var normalized = documentNumber.Trim();
         return dbContext.Parties
+            .Include(x => x.DocumentType)
+            .Include(x => x.Phones)
+            .FirstOrDefaultAsync(x => x.DocumentTypeId == documentTypeId && x.DocumentNumber == normalized, ct);
+    }
+
+    public Task<bool> ExistsByDocumentAsync(
+        Guid documentTypeId,
+        string documentNumber,
+        Guid? excludePartyId = null,
+        CancellationToken ct = default)
+    {
+        var normalized = documentNumber.Trim();
+        var query = dbContext.Parties
             .IgnoreQueryFilters()
-            .AnyAsync(x => x.DocumentTypeId == documentTypeId && x.DocumentNumber == normalized, ct);
+            .Where(x => x.DocumentTypeId == documentTypeId && x.DocumentNumber == normalized);
+
+        if (excludePartyId.HasValue)
+        {
+            query = query.Where(x => x.Id != excludePartyId.Value);
+        }
+
+        return query.AnyAsync(ct);
+    }
+
+    public async Task ReplacePhonesAsync(Party party, IEnumerable<PhoneSpec> specs, CancellationToken ct = default)
+    {
+        var existing = party.Phones.ToList();
+        if (existing.Count > 0)
+        {
+            dbContext.Phones.RemoveRange(existing);
+        }
+
+        party.ReplacePhones(specs);
+        if (party.Phones.Count > 0)
+        {
+            await dbContext.Phones.AddRangeAsync(party.Phones, ct);
+        }
     }
 
     public Task AddAsync(Party party, CancellationToken ct = default) =>

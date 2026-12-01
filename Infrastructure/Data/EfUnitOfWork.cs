@@ -12,6 +12,10 @@ public sealed class EfUnitOfWork(AppDbContext dbContext) : IUnitOfWork
     private IRoleRepository? _roles;
     private IPermissionRepository? _permissions;
     private IRefreshTokenRepository? _refreshTokens;
+    private ISupplierRepository? _suppliers;
+    private IGoldPriceRepository? _goldPrices;
+    private IDeliveryRepository? _deliveries;
+    private IPurchaseClosureRepository? _purchaseClosures;
 
     public ICatalogRepository Catalogs => _catalogs ??= new EfCatalogRepository(dbContext);
     public IPartyRepository Parties => _parties ??= new EfPartyRepository(dbContext);
@@ -20,6 +24,10 @@ public sealed class EfUnitOfWork(AppDbContext dbContext) : IUnitOfWork
     public IRoleRepository Roles => _roles ??= new EfRoleRepository(dbContext);
     public IPermissionRepository Permissions => _permissions ??= new EfPermissionRepository(dbContext);
     public IRefreshTokenRepository RefreshTokens => _refreshTokens ??= new EfRefreshTokenRepository(dbContext);
+    public ISupplierRepository Suppliers => _suppliers ??= new EfSupplierRepository(dbContext);
+    public IGoldPriceRepository GoldPrices => _goldPrices ??= new EfGoldPriceRepository(dbContext);
+    public IDeliveryRepository Deliveries => _deliveries ??= new EfDeliveryRepository(dbContext);
+    public IPurchaseClosureRepository PurchaseClosures => _purchaseClosures ??= new EfPurchaseClosureRepository(dbContext);
 
     public Task<int> SaveChangesAsync(CancellationToken ct = default) =>
         dbContext.SaveChangesAsync(ct);

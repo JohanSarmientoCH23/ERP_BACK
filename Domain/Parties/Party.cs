@@ -10,8 +10,17 @@ public enum PartyType
     LEGAL = 2
 }
 
+public sealed record PhoneSpec(
+    string CountryCode,
+    string Number,
+    PhoneType PhoneType,
+    bool IsPrimary,
+    bool IsVerified = false);
+
 public sealed class Party : AuditableEntity
 {
+    private readonly List<Phone> _phones = [];
+
     public PartyType PartyType { get; private set; }
     public Guid DocumentTypeId { get; private set; }
     public string DocumentNumber { get; private set; } = string.Empty;
@@ -20,6 +29,7 @@ public sealed class Party : AuditableEntity
     public string? Email { get; private set; }
 
     public DocumentType? DocumentType { get; private set; }
+    public IReadOnlyCollection<Phone> Phones => _phones.AsReadOnly();
 
     private Party()
     {
@@ -70,6 +80,55 @@ public sealed class Party : AuditableEntity
         DateTimeOffset? now = null)
     {
         SetValues(partyType, documentTypeId, documentNumber, legalName, tradeName, email);
+        Touch(now);
+    }
+
+    public Phone AddPhone(
+        string number,
+        PhoneType phoneType,
+        string countryCode = "+57",
+        bool isPrimary = false,
+        bool isVerified = false,
+        DateTimeOffset? now = null)
+    {
+        if (isPrimary)
+        {
+            foreach (var existing in _phones)
+            {
+                existing.SetPrimary(false);
+            }
+        }
+        else if (_phones.Count == 0)
+        {
+            isPrimary = true;
+        }
+
+        var phone = Phone.Create(Id, number, phoneType, countryCode, isPrimary, isVerified, createdAt: now);
+        _phones.Add(phone);
+        Touch(now);
+        return phone;
+    }
+
+    public void ReplacePhones(IEnumerable<PhoneSpec> specs, DateTimeOffset? now = null)
+    {
+        var list = specs.ToList();
+        _phones.Clear();
+
+        var hasExplicitPrimary = list.Any(p => p.IsPrimary);
+        for (var i = 0; i < list.Count; i++)
+        {
+            var spec = list[i];
+            var isPrimary = hasExplicitPrimary ? spec.IsPrimary && !_phones.Any(p => p.IsPrimary) : i == 0;
+            _phones.Add(Phone.Create(
+                Id,
+                spec.Number,
+                spec.PhoneType,
+                spec.CountryCode,
+                isPrimary,
+                spec.IsVerified,
+                createdAt: now));
+        }
+
         Touch(now);
     }
 

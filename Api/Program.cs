@@ -15,6 +15,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Configuration.AddUserSecrets<Program>(optional: true);
 
 // Clean Architecture Layers
 builder.Services.AddMediator(options =>
@@ -96,7 +97,12 @@ builder.Services.AddRateLimiter(options =>
 });
 
 // Controllers & Global Exception Handling
-builder.Services.AddControllers();
+builder.Services
+    .AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter());
+    });
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
@@ -108,7 +114,7 @@ builder.Services.AddSwaggerGen(options =>
     {
         Title = "ERP Minero API",
         Version = "v1",
-        Description = "Backend .NET 10 - Fase 1: Catálogos Base y Seguridad/RBAC"
+        Description = "Backend .NET 10 - Fases 1, 2 y 3: Seguridad/RBAC, Proveedores, Precios de Oro, Entregas/XRF y Cierres de Compra"
     });
 
     var bearerScheme = new OpenApiSecurityScheme
